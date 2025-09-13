@@ -1,0 +1,148 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>Álbum IA — Tu arte generado</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    .card:hover { transform: scale(1.02); transition: all 0.3s; }
+    .prompt-text { word-break: break-word; font-family: 'Courier New', monospace; }
+  </style>
+</head>
+<body class="bg-gray-900 text-gray-100 min-h-screen p-4 font-sans">
+
+  <!-- Encabezado -->
+  <div class="text-center mb-8">
+    <h1 class="text-3xl font-bold text-purple-400">Mi Álbum IA</h1>
+    <p class="text-gray-400">Haz clic en una imagen para copiar su prompt</p>
+  </div>
+
+  <!-- Botón de edición (solo visible si se ingresa la contraseña) -->
+  <div id="edit-mode-toggle" class="text-center mb-6">
+    <button onclick="toggleEditMode()" class="px-4 py-2 bg-purple-700 hover:bg-purple-600 rounded-lg text-white">
+      🔐 Editar Álbum
+    </button>
+  </div>
+
+  <!-- Formulario de nueva entrada (oculto por defecto) -->
+  <div id="new-entry-form" class="hidden bg-gray-800 p-6 rounded-xl mb-8 border border-gray-700">
+    <h2 class="text-xl font-semibold mb-4 text-purple-300">Nueva estampa</h2>
+    <input type="file" id="image-input" accept="image/*" class="block mb-4 w-full">
+    <textarea id="prompt-input" placeholder="Pega aquí tu prompt..." class="w-full h-32 bg-gray-700 text-white p-3 rounded mb-4"></textarea>
+    <button onclick="addEntry()" class="px-6 py-2 bg-green-600 hover:bg-green-500 rounded-lg text-white">Guardar</button>
+    <button onclick="cancelEntry()" class="px-6 py-2 bg-gray-600 hover:bg-gray-500 rounded-lg ml-2 text-white">Cancelar</button>
+  </div>
+
+  <!-- Contenedor de estampas -->
+  <div id="gallery" class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-4"></div>
+
+  <!-- Modal de confirmación para borrar -->
+  <div id="delete-modal" class="fixed inset-0 bg-black bg-opacity-70 flex items-center justify-center hidden z-50">
+    <div class="bg-gray-800 p-6 rounded-lg text-center w-80">
+      <h3 class="text-xl text-red-400 mb-4">¿Borrar esta estampa?</h3>
+      <button onclick="confirmDelete()" class="px-4 py-2 bg-red-600 hover:bg-red-500 rounded mr-2">Sí</button>
+      <button onclick="closeModal()" class="px-4 py-2 bg-gray-600 hover:bg-gray-500 rounded">No</button>
+    </div>
+  </div>
+
+  <script>
+    const PASSWORD = "tucontraseñasecreta123"; // CAMBIA ESTO POR TU CONTRASEÑA
+    let editingMode = false;
+    let currentDeletingIndex = -1;
+
+    function toggleEditMode() {
+      const pass = prompt("Ingresa la contraseña para editar:");
+      if (pass === PASSWORD) {
+        editingMode = true;
+        document.getElementById('new-entry-form').classList.remove('hidden');
+        document.querySelectorAll('.delete-btn').forEach(btn => btn.classList.remove('hidden'));
+      } else if (pass !== null) {
+        alert("Contraseña incorrecta.");
+      }
+    }
+
+    function addEntry() {
+      const input = document.getElementById('image-input');
+      const promptInput = document.getElementById('prompt-input');
+      if (!input.files[0] || !promptInput.value.trim()) return alert("Completa ambos campos.");
+
+      const reader = new FileReader();
+      reader.onload = function(e) {
+        const entry = {
+          image: e.target.result,
+          prompt: promptInput.value.trim(),
+          date: new Date().toLocaleString()
+        };
+
+        let entries = JSON.parse(localStorage.getItem('iaAlbum') || '[]');
+        entries.push(entry);
+        localStorage.setItem('iaAlbum', JSON.stringify(entries));
+        renderGallery();
+        input.value = '';
+        promptInput.value = '';
+        document.getElementById('new-entry-form').classList.add('hidden');
+      };
+      reader.readAsDataURL(input.files[0]);
+    }
+
+    function cancelEntry() {
+      document.getElementById('new-entry-form').classList.add('hidden');
+      document.getElementById('image-input').value = '';
+      document.getElementById('prompt-input').value = '';
+    }
+
+    function renderGallery() {
+      const gallery = document.getElementById('gallery');
+      gallery.innerHTML = '';
+
+      const entries = JSON.parse(localStorage.getItem('iaAlbum') || '[]');
+      entries.forEach((entry, index) => {
+        const card = document.createElement('div');
+        card.className = 'card bg-gray-800 rounded-lg overflow-hidden cursor-pointer border border-gray-700 hover:border-purple-500';
+        card.innerHTML = `
+          <img src="${entry.image}" class="w-full h-48 object-cover">
+          <div class="p-2 text-xs text-gray-400 line-clamp-2 prompt-text">${entry.prompt}</div>
+        `;
+        
+        card.onclick = () => {
+          navigator.clipboard.writeText(entry.prompt);
+          alert("Prompt copiado al portapapeles!");
+        };
+
+        if (editingMode) {
+          const deleteBtn = document.createElement('button');
+          deleteBtn.className = 'delete-btn absolute top-2 right-2 bg-red-600 text-white w-6 h-6 rounded-full text-xs flex items-center justify-center hidden';
+          deleteBtn.innerHTML = '×';
+          deleteBtn.onclick = () => {
+            currentDeletingIndex = index;
+            document.getElementById('delete-modal').classList.remove('hidden');
+          };
+          card.appendChild(deleteBtn);
+        }
+
+        gallery.appendChild(card);
+      });
+    }
+
+    function confirmDelete() {
+      let entries = JSON.parse(localStorage.getItem('iaAlbum') || '[]');
+      entries.splice(currentDeletingIndex, 1);
+      localStorage.setItem('iaAlbum', JSON.stringify(entries));
+      renderGallery();
+      closeModal();
+    }
+
+    function closeModal() {
+      document.getElementById('delete-modal').classList.add('hidden');
+    }
+
+    // Inicializa al cargar
+    window.addEventListener('load', () => {
+      renderGallery();
+      // Oculta botones de eliminar si no está en modo edición
+      document.querySelectorAll('.delete-btn').forEach(btn => btn.classList.add('hidden'));
+    });
+  </script>
+</body>
+</html>
